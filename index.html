@@ -47,14 +47,56 @@
       image-rendering: pixelated;
     }
 
-    /* Subtle analog film grain & vignette */
+    /* Subtle analog film grain, scanlines & vignette */
     .vignette-overlay {
       position: absolute;
       inset: 0;
       pointer-events: none;
       background:
-        radial-gradient(ellipse at center, transparent 42%, rgba(0, 0, 0, 0.72) 100%);
+        repeating-linear-gradient(
+          to bottom,
+          rgba(255, 255, 255, 0.015) 0px,
+          rgba(255, 255, 255, 0.015) 1px,
+          transparent 1px,
+          transparent 3px
+        ),
+        radial-gradient(ellipse at center, transparent 38%, rgba(0, 0, 0, 0.78) 100%);
       z-index: 2;
+    }
+
+    /* Flickering overhead corridor light effect on title screen */
+    .flicker-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: radial-gradient(circle at 50% 28%, rgba(163, 30, 30, 0.14), transparent 55%);
+      animation: roomFlicker 6.5s infinite;
+      z-index: 1;
+    }
+
+    @keyframes roomFlicker {
+      0%, 19%, 21%, 23%, 54%, 56%, 100% { opacity: 0.9; }
+      20%, 22%, 55% { opacity: 0.22; }
+      72% { opacity: 0.55; }
+      74% { opacity: 0.95; }
+    }
+
+    @keyframes titleCreep {
+      0%, 92%, 100% {
+        text-shadow: 0 0 24px var(--accent-glow), 0 4px 18px rgba(0, 0, 0, 0.95);
+        opacity: 1;
+      }
+      93% {
+        text-shadow: 0 0 8px rgba(143, 29, 29, 0.2), 2px 0 0 rgba(163, 30, 30, 0.45);
+        opacity: 0.78;
+      }
+      94% {
+        text-shadow: 0 0 30px var(--accent-glow), -1px 0 0 rgba(220, 210, 195, 0.35);
+        opacity: 0.95;
+      }
+      95% {
+        opacity: 0.68;
+      }
     }
 
     /* UI Overlays */
@@ -65,11 +107,12 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      background: radial-gradient(circle at center, rgba(16, 6, 8, 0.72), rgba(4, 4, 6, 0.94));
+      background: radial-gradient(circle at center, rgba(16, 6, 8, 0.58), rgba(3, 3, 5, 0.88));
       z-index: 10;
       opacity: 0;
       pointer-events: none;
       transition: opacity 0.35s ease;
+      padding: 1.5rem;
     }
 
     .overlay.active {
@@ -85,48 +128,164 @@
       text-shadow:
         0 0 24px var(--accent-glow),
         0 4px 18px rgba(0, 0, 0, 0.9);
-      margin-bottom: 0.4rem;
+      margin-bottom: 0.35rem;
       font-weight: 400;
+      animation: titleCreep 8s infinite;
     }
 
     .subtitle {
       font-family: "Courier New", monospace;
-      font-size: 0.9rem;
+      font-size: 0.86rem;
       letter-spacing: 0.28em;
       text-transform: uppercase;
       color: var(--muted);
-      margin-bottom: 2.6rem;
+      margin-bottom: 2.1rem;
+      text-align: center;
+    }
+
+    .menu-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 0.72rem;
+      width: min(86vw, 310px);
     }
 
     .btn {
       font-family: "Courier New", monospace;
-      font-size: 0.95rem;
-      letter-spacing: 0.24em;
+      font-size: 0.9rem;
+      letter-spacing: 0.22em;
       text-transform: uppercase;
       color: var(--fg);
-      background: rgba(20, 12, 12, 0.65);
-      border: 1px solid rgba(217, 212, 199, 0.28);
-      padding: 0.9rem 2.4rem;
+      background: rgba(16, 10, 10, 0.72);
+      border: 1px solid rgba(217, 212, 199, 0.24);
+      padding: 0.82rem 1.8rem;
       cursor: pointer;
       transition: all 0.2s ease;
+      text-align: center;
     }
 
     .btn:hover {
       border-color: var(--accent);
-      background: rgba(143, 29, 29, 0.28);
+      background: rgba(143, 29, 29, 0.3);
       box-shadow: 0 0 20px rgba(143, 29, 29, 0.35);
       color: #fff;
+      transform: translateY(-1px);
+    }
+
+    .btn.primary {
+      border-color: rgba(163, 30, 30, 0.65);
+      background: rgba(74, 14, 14, 0.42);
+    }
+
+    .btn.sound-off {
+      color: var(--muted);
+      border-color: rgba(122, 116, 104, 0.28);
+    }
+
+    /* Sub-panels (Level Selection & Instructions) */
+    .menu-panel {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      width: min(92vw, 520px);
+      background: rgba(8, 7, 10, 0.9);
+      border: 1px solid rgba(163, 30, 30, 0.32);
+      box-shadow: 0 0 38px rgba(0, 0, 0, 0.82);
+      padding: 1.6rem 1.8rem;
+    }
+
+    .menu-panel.active {
+      display: flex;
+    }
+
+    .panel-heading {
+      font-family: "Courier New", monospace;
+      font-size: 1rem;
+      letter-spacing: 0.26em;
+      text-transform: uppercase;
+      color: #e6dfd1;
+      margin-bottom: 1.2rem;
+      border-bottom: 1px solid rgba(217, 212, 199, 0.14);
+      padding-bottom: 0.6rem;
+      width: 100%;
+      text-align: center;
+    }
+
+    .level-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.65rem;
+      width: 100%;
+      margin-bottom: 1.2rem;
+    }
+
+    .level-card {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0.78rem 1rem;
+      background: rgba(18, 13, 14, 0.75);
+      border: 1px solid rgba(217, 212, 199, 0.16);
+      cursor: pointer;
+      transition: all 0.2s ease;
+      text-align: left;
+      color: var(--fg);
+      font-family: "Courier New", monospace;
+    }
+
+    .level-card:hover {
+      border-color: var(--accent);
+      background: rgba(96, 18, 18, 0.28);
+    }
+
+    .level-card .lvl-title {
+      font-size: 0.88rem;
+      letter-spacing: 0.14em;
+      display: block;
+      margin-bottom: 0.2rem;
+    }
+
+    .level-card .lvl-desc {
+      font-size: 0.74rem;
+      color: var(--muted);
+    }
+
+    .level-card .lvl-tag {
+      font-size: 0.72rem;
+      letter-spacing: 0.12em;
+      color: #b54545;
+      white-space: nowrap;
+      margin-left: 0.8rem;
+    }
+
+    .instructions-grid {
+      width: 100%;
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 0.55rem 1.2rem;
+      font-family: "Courier New", monospace;
+      font-size: 0.8rem;
+      margin-bottom: 1.2rem;
+      line-height: 1.5;
+    }
+
+    .instructions-grid .key {
+      color: #e2cfa8;
+      letter-spacing: 0.1em;
+    }
+
+    .instructions-grid .desc {
+      color: var(--muted);
     }
 
     .controls-hint {
       position: absolute;
-      bottom: 2rem;
+      bottom: 1.4rem;
       font-family: "Courier New", monospace;
-      font-size: 0.78rem;
+      font-size: 0.74rem;
       letter-spacing: 0.14em;
       color: var(--muted);
       text-align: center;
-      line-height: 1.8;
     }
 
     /* Subtle message toast */
@@ -158,6 +317,7 @@
 <body>
   <div id="game-container">
     <canvas id="game-canvas"></canvas>
+    <div class="flicker-layer"></div>
     <div class="vignette-overlay"></div>
 
     <!-- Subtle narrative / interaction toast -->
@@ -166,10 +326,64 @@
     <!-- Title Screen -->
     <div id="screen-title" class="overlay active">
       <h1 class="title-text">ROOM 13</h1>
-      <p class="subtitle">The Blackwood Hotel &mdash; Floor 4</p>
-      <button id="btn-start" class="btn">Enter Corridor</button>
+      <p class="subtitle">The Blackwood Hotel &mdash; Do Not Check In</p>
+
+      <!-- Main Menu Buttons -->
+      <div id="menu-main" class="menu-stack">
+        <button id="btn-start" class="btn primary">Start Game</button>
+        <button id="btn-levels" class="btn">Level Selection</button>
+        <button id="btn-instructions" class="btn">Instructions</button>
+        <button id="btn-sound" class="btn">Sound: ON</button>
+      </div>
+
+      <!-- Level Selection Panel -->
+      <div id="menu-levels" class="menu-panel">
+        <div class="panel-heading">Select Floor</div>
+        <div class="level-list">
+          <button class="level-card" data-level="floor4">
+            <span>
+              <span class="lvl-title">Floor 4 &mdash; The Corridor</span>
+              <span class="lvl-desc">Abandoned hallway leading to Room 13.</span>
+            </span>
+            <span class="lvl-tag">PLAY</span>
+          </button>
+          <button class="level-card" data-level="reception">
+            <span>
+              <span class="lvl-title">Floor 4 &mdash; Reception Desk</span>
+              <span class="lvl-desc">Begin beside the ledger and inspect the clues.</span>
+            </span>
+            <span class="lvl-tag">PLAY</span>
+          </button>
+          <button class="level-card" data-level="threshold">
+            <span>
+              <span class="lvl-title">Room 13 &mdash; The Threshold</span>
+              <span class="lvl-desc">Start directly outside the bleeding door.</span>
+            </span>
+            <span class="lvl-tag">DANGER</span>
+          </button>
+        </div>
+        <button id="btn-levels-back" class="btn" style="width: 100%;">Back</button>
+      </div>
+
+      <!-- Instructions Panel -->
+      <div id="menu-instructions" class="menu-panel">
+        <div class="panel-heading">Instructions</div>
+        <div class="instructions-grid">
+          <span class="key">WASD / ARROWS</span><span class="desc">Move through the corridor</span>
+          <span class="key">MOUSE</span><span class="desc">Aim your flashlight beam</span>
+          <span class="key">SHIFT</span><span class="desc">Sprint (drains stamina)</span>
+          <span class="key">F</span><span class="desc">Toggle flashlight on / off</span>
+          <span class="key">E</span><span class="desc">Inspect doors &amp; objects</span>
+          <span class="key">ESC / P</span><span class="desc">Pause the game</span>
+        </div>
+        <p class="lvl-desc" style="font-family: 'Courier New', monospace; font-size: 0.76rem; color: #b54545; text-align: center; margin-bottom: 1.2rem;">
+          Stay alert. Not every flickering light is broken wiring.
+        </p>
+        <button id="btn-instructions-back" class="btn" style="width: 100%;">Back</button>
+      </div>
+
       <div class="controls-hint">
-        WASD / ARROWS &middot; MOVE &nbsp;|&nbsp; SHIFT &middot; SPRINT &nbsp;|&nbsp; F &middot; FLASHLIGHT &nbsp;|&nbsp; E &middot; INTERACT &nbsp;|&nbsp; ESC &middot; PAUSE
+        PHASE 2 BUILD &middot; USE HEADPHONES FOR BEST EXPERIENCE
       </div>
     </div>
 
@@ -347,8 +561,10 @@
       const AudioSystem = {
         ctx: null,
         droneGain: null,
+        enabled: true,
 
         unlock() {
+          if (!this.enabled) return;
           if (this.ctx) {
             if (this.ctx.state === "suspended") this.ctx.resume();
             return;
@@ -366,7 +582,7 @@
           osc.frequency.value = 46;
           filter.type = "lowpass";
           filter.frequency.value = 110;
-          gain.gain.value = 0.032;
+          gain.gain.value = this.enabled ? 0.032 : 0;
 
           osc.connect(filter);
           filter.connect(gain);
@@ -375,8 +591,19 @@
           this.droneGain = gain;
         },
 
+        toggle() {
+          this.enabled = !this.enabled;
+          if (this.enabled) {
+            this.unlock();
+          }
+          if (this.droneGain && this.ctx) {
+            this.droneGain.gain.setTargetAtTime(this.enabled ? 0.032 : 0, this.ctx.currentTime, 0.08);
+          }
+          return this.enabled;
+        },
+
         playClick() {
-          if (!this.ctx) return;
+          if (!this.enabled || !this.ctx) return;
           const now = this.ctx.currentTime;
           const osc = this.ctx.createOscillator();
           const gain = this.ctx.createGain();
@@ -950,13 +1177,67 @@
           this.handleResize();
           window.addEventListener("resize", () => this.handleResize());
 
-          // Bind UI buttons
-          document.getElementById("btn-start").addEventListener("click", () => {
+          // Bind Main Menu UI buttons
+          const menuMain = document.getElementById("menu-main");
+          const menuLevels = document.getElementById("menu-levels");
+          const menuInstructions = document.getElementById("menu-instructions");
+          const btnSound = document.getElementById("btn-sound");
+
+          const showMenuPanel = (panel) => {
+            menuMain.style.display = panel === "main" ? "flex" : "none";
+            menuLevels.classList.toggle("active", panel === "levels");
+            menuInstructions.classList.toggle("active", panel === "instructions");
+          };
+
+          const startLevel = (levelKey = "floor4") => {
             AudioSystem.unlock();
             AudioSystem.playClick();
+            showMenuPanel("main");
+            Player.reset();
+            if (levelKey === "reception") {
+              Player.x = 4 * World.tileSize;
+              Player.y = 6.8 * World.tileSize;
+              UI.showToast("Check the reception ledger with [E].");
+            } else if (levelKey === "threshold") {
+              Player.x = 20.8 * World.tileSize;
+              Player.y = 4.2 * World.tileSize;
+              UI.showToast("The air beside Room 13 is freezing.");
+            } else {
+              UI.showToast("Find a way inside Room 13.");
+            }
+            this.centerCameraImmediate();
             this.setState(STATES.PLAYING);
-            UI.showToast("Find a way inside Room 13.");
+          };
+
+          document.getElementById("btn-start").addEventListener("click", () => startLevel("floor4"));
+          document.getElementById("btn-levels").addEventListener("click", () => {
+            AudioSystem.unlock();
+            AudioSystem.playClick();
+            showMenuPanel("levels");
           });
+          document.getElementById("btn-levels-back").addEventListener("click", () => {
+            AudioSystem.playClick();
+            showMenuPanel("main");
+          });
+          document.getElementById("btn-instructions").addEventListener("click", () => {
+            AudioSystem.unlock();
+            AudioSystem.playClick();
+            showMenuPanel("instructions");
+          });
+          document.getElementById("btn-instructions-back").addEventListener("click", () => {
+            AudioSystem.playClick();
+            showMenuPanel("main");
+          });
+          btnSound.addEventListener("click", () => {
+            const on = AudioSystem.toggle();
+            btnSound.textContent = `Sound: ${on ? "ON" : "OFF"}`;
+            btnSound.classList.toggle("sound-off", !on);
+            if (on) AudioSystem.playClick();
+          });
+          document.querySelectorAll(".level-card").forEach((card) => {
+            card.addEventListener("click", () => startLevel(card.dataset.level));
+          });
+
           document.getElementById("btn-resume").addEventListener("click", () => {
             AudioSystem.playClick();
             this.setState(STATES.PLAYING);
@@ -1050,7 +1331,14 @@
           }
 
           if (this.state !== STATES.PLAYING) {
-            Particles.update(dt * 0.4);
+            Particles.update(dt * 0.45);
+            // Subtle haunting camera drift on the title screen
+            if (this.state === STATES.TITLE) {
+              const driftCenterX = World.cols * World.tileSize * 0.46;
+              const driftCenterY = World.rows * World.tileSize * 0.42;
+              this.camera.x = driftCenterX - this.width / 2 + Math.sin(this.elapsed * 0.22) * 140;
+              this.camera.y = driftCenterY - this.height / 2 + Math.cos(this.elapsed * 0.16) * 24;
+            }
             return;
           }
 
