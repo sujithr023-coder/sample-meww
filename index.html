@@ -1,0 +1,1128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ROOM 13</title>
+  <style>
+    :root {
+      --bg: #050507;
+      --fg: #d9d4c7;
+      --muted: #7a7468;
+      --accent: #8f1d1d;
+      --accent-glow: rgba(168, 28, 28, 0.55);
+      --panel: rgba(8, 8, 12, 0.86);
+      --border: rgba(217, 212, 199, 0.14);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: "Georgia", "Times New Roman", serif;
+    }
+
+    #game-container {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: var(--bg);
+    }
+
+    canvas#game-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+      image-rendering: pixelated;
+    }
+
+    /* Subtle analog film grain & vignette */
+    .vignette-overlay {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background:
+        radial-gradient(ellipse at center, transparent 42%, rgba(0, 0, 0, 0.72) 100%);
+      z-index: 2;
+    }
+
+    /* UI Overlays */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at center, rgba(16, 6, 8, 0.72), rgba(4, 4, 6, 0.94));
+      z-index: 10;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.35s ease;
+    }
+
+    .overlay.active {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .title-text {
+      font-size: clamp(3rem, 8vw, 6.2rem);
+      letter-spacing: 0.35em;
+      text-indent: 0.35em;
+      color: #e6dfd1;
+      text-shadow:
+        0 0 24px var(--accent-glow),
+        0 4px 18px rgba(0, 0, 0, 0.9);
+      margin-bottom: 0.4rem;
+      font-weight: 400;
+    }
+
+    .subtitle {
+      font-family: "Courier New", monospace;
+      font-size: 0.9rem;
+      letter-spacing: 0.28em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 2.6rem;
+    }
+
+    .btn {
+      font-family: "Courier New", monospace;
+      font-size: 0.95rem;
+      letter-spacing: 0.24em;
+      text-transform: uppercase;
+      color: var(--fg);
+      background: rgba(20, 12, 12, 0.65);
+      border: 1px solid rgba(217, 212, 199, 0.28);
+      padding: 0.9rem 2.4rem;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .btn:hover {
+      border-color: var(--accent);
+      background: rgba(143, 29, 29, 0.28);
+      box-shadow: 0 0 20px rgba(143, 29, 29, 0.35);
+      color: #fff;
+    }
+
+    .controls-hint {
+      position: absolute;
+      bottom: 2rem;
+      font-family: "Courier New", monospace;
+      font-size: 0.78rem;
+      letter-spacing: 0.14em;
+      color: var(--muted);
+      text-align: center;
+      line-height: 1.8;
+    }
+
+    /* Subtle message toast */
+    #toast {
+      position: absolute;
+      bottom: 4.5rem;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 6;
+      padding: 0.55rem 1.2rem;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      font-family: "Courier New", monospace;
+      font-size: 0.85rem;
+      letter-spacing: 0.08em;
+      color: var(--fg);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+      max-width: min(90vw, 560px);
+      text-align: center;
+    }
+
+    #toast.visible {
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+  <div id="game-container">
+    <canvas id="game-canvas"></canvas>
+    <div class="vignette-overlay"></div>
+
+    <!-- Subtle narrative / interaction toast -->
+    <div id="toast"></div>
+
+    <!-- Title Screen -->
+    <div id="screen-title" class="overlay active">
+      <h1 class="title-text">ROOM 13</h1>
+      <p class="subtitle">The Blackwood Hotel &mdash; Floor 4</p>
+      <button id="btn-start" class="btn">Enter Corridor</button>
+      <div class="controls-hint">
+        WASD / ARROWS &middot; MOVE &nbsp;|&nbsp; SHIFT &middot; SPRINT &nbsp;|&nbsp; F &middot; FLASHLIGHT &nbsp;|&nbsp; E &middot; INTERACT &nbsp;|&nbsp; ESC &middot; PAUSE
+      </div>
+    </div>
+
+    <!-- Pause Screen -->
+    <div id="screen-pause" class="overlay">
+      <h2 class="title-text" style="font-size: clamp(2rem, 5vw, 3.4rem);">PAUSED</h2>
+      <p class="subtitle">You shouldn&apos;t linger in the dark.</p>
+      <div style="display: flex; gap: 1rem;">
+        <button id="btn-resume" class="btn">Resume</button>
+        <button id="btn-restart" class="btn">Restart</button>
+      </div>
+    </div>
+
+    <!-- Game Over Screen (hook for future threat phases) -->
+    <div id="screen-gameover" class="overlay">
+      <h2 class="title-text" style="color: #b52a2a; font-size: clamp(2.2rem, 5vw, 3.8rem);">SILENCE</h2>
+      <p id="gameover-reason" class="subtitle">The hallway claimed another guest.</p>
+      <button id="btn-retry" class="btn">Wake Up Again</button>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      /* ======================================================================
+         1. CONFIG & CONSTANTS
+         Centralized tuning values so all 20 development phases stay clean.
+      ====================================================================== */
+      const CONFIG = {
+        TITLE: "ROOM 13",
+        TILE_SIZE: 48,
+        MAP_COLS: 26,
+        MAP_ROWS: 12,
+        PLAYER: {
+          RADIUS: 13,
+          WALK_SPEED: 132,
+          SPRINT_SPEED: 205,
+          MAX_STAMINA: 100,
+          STAMINA_DRAIN: 28,
+          STAMINA_REGEN: 18,
+          FLASHLIGHT_RANGE: 320,
+          FLASHLIGHT_HALF_ANGLE: 0.42, // radians
+          FLASHLIGHT_BATTERY_DRAIN: 0, // Enable in later survival phase
+        },
+        LIGHTING: {
+          AMBIENT_ALPHA: 0.88,
+          FLICKER_SPEED: 7.5,
+        },
+        PALETTE: {
+          void: "#050507",
+          floorA: "#1a1715",
+          floorB: "#151211",
+          carpet: "#331618",
+          carpetTrim: "#573923",
+          wallTop: "#121011",
+          wallFront: "#26211e",
+          wallTrim: "#3b322b",
+          doorWood: "#2d1d14",
+          doorRoom13: "#381214",
+          brass: "#8d7442",
+          desk: "#2b1d15",
+          dangerGlow: "#a31e1e",
+          sconceLight: "#f0b973",
+          flashlight: "#fff3d6",
+        },
+        MAX_DT: 0.05,
+      };
+
+      /* ======================================================================
+         2. GAME STATE MACHINE
+         Extensible for future phases: CUTSCENE, INVENTORY, NOTE_VIEW, ENDING
+      ====================================================================== */
+      const STATES = Object.freeze({
+        TITLE: "TITLE",
+        PLAYING: "PLAYING",
+        PAUSED: "PAUSED",
+        GAMEOVER: "GAMEOVER",
+      });
+
+      const UI = {
+        titleScreen: document.getElementById("screen-title"),
+        pauseScreen: document.getElementById("screen-pause"),
+        gameoverScreen: document.getElementById("screen-gameover"),
+        gameoverReason: document.getElementById("gameover-reason"),
+        toast: document.getElementById("toast"),
+        toastTimer: null,
+
+        showOverlay(state) {
+          this.titleScreen.classList.toggle("active", state === STATES.TITLE);
+          this.pauseScreen.classList.toggle("active", state === STATES.PAUSED);
+          this.gameoverScreen.classList.toggle("active", state === STATES.GAMEOVER);
+        },
+
+        showToast(text, duration = 3.2) {
+          this.toast.textContent = text;
+          this.toast.classList.add("visible");
+          clearTimeout(this.toastTimer);
+          this.toastTimer = setTimeout(() => {
+            this.toast.classList.remove("visible");
+          }, duration * 1000);
+        },
+      };
+
+      /* ======================================================================
+         3. INPUT MANAGER
+         Tracks keyboard state, edge presses, and mouse coordinates.
+      ====================================================================== */
+      const Input = {
+        keys: new Set(),
+        justPressed: new Set(),
+        mouseScreen: { x: 0, y: 0 },
+        mouseMoved: false,
+
+        init(canvas) {
+          window.addEventListener("keydown", (e) => {
+            const code = e.code;
+            if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(code)) {
+              e.preventDefault();
+            }
+            if (!this.keys.has(code)) {
+              this.justPressed.add(code);
+            }
+            this.keys.add(code);
+          });
+
+          window.addEventListener("keyup", (e) => {
+            this.keys.delete(e.code);
+          });
+
+          window.addEventListener("blur", () => {
+            this.keys.clear();
+          });
+
+          canvas.addEventListener("mousemove", (e) => {
+            const rect = canvas.getBoundingClientRect();
+            this.mouseScreen.x = e.clientX - rect.left;
+            this.mouseScreen.y = e.clientY - rect.top;
+            this.mouseMoved = true;
+          });
+        },
+
+        isDown(code) {
+          return this.keys.has(code);
+        },
+
+        wasPressed(code) {
+          return this.justPressed.has(code);
+        },
+
+        getMoveVector() {
+          let dx = 0;
+          let dy = 0;
+          if (this.isDown("KeyW") || this.isDown("ArrowUp")) dy -= 1;
+          if (this.isDown("KeyS") || this.isDown("ArrowDown")) dy += 1;
+          if (this.isDown("KeyA") || this.isDown("ArrowLeft")) dx -= 1;
+          if (this.isDown("KeyD") || this.isDown("ArrowRight")) dx += 1;
+          const len = Math.hypot(dx, dy);
+          if (len > 0) {
+            dx /= len;
+            dy /= len;
+          }
+          return { x: dx, y: dy };
+        },
+
+        endFrame() {
+          this.justPressed.clear();
+        },
+      };
+
+      /* ======================================================================
+         4. AUDIO HOOK (Web Audio API)
+         Safe stub ready for footsteps, creaks, whispers, and horror stingers.
+      ====================================================================== */
+      const AudioSystem = {
+        ctx: null,
+        droneGain: null,
+
+        unlock() {
+          if (this.ctx) {
+            if (this.ctx.state === "suspended") this.ctx.resume();
+            return;
+          }
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return;
+
+          this.ctx = new AudioCtx();
+          // Subtle low hotel hum / dread drone
+          const osc = this.ctx.createOscillator();
+          const filter = this.ctx.createBiquadFilter();
+          const gain = this.ctx.createGain();
+
+          osc.type = "sawtooth";
+          osc.frequency.value = 46;
+          filter.type = "lowpass";
+          filter.frequency.value = 110;
+          gain.gain.value = 0.032;
+
+          osc.connect(filter);
+          filter.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start();
+          this.droneGain = gain;
+        },
+
+        playClick() {
+          if (!this.ctx) return;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = "square";
+          osc.frequency.setValueAtTime(620, now);
+          osc.frequency.exponentialRampToValueAtTime(140, now + 0.04);
+          gain.gain.setValueAtTime(0.06, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.05);
+        },
+      };
+
+      /* ======================================================================
+         5. WORLD & MAP (Abandoned Hotel - Floor 4 Corridor)
+         Tile legend:
+           0 = wood floor
+           1 = solid wall
+           2 = worn crimson carpet runner
+           3 = front desk / solid furniture
+      ====================================================================== */
+      const World = {
+        cols: CONFIG.MAP_COLS,
+        rows: CONFIG.MAP_ROWS,
+        tileSize: CONFIG.TILE_SIZE,
+        tiles: [],
+        doors: [],
+        sconces: [],
+        interactables: [],
+
+        init() {
+          this.tiles = Array.from({ length: this.rows }, (_, r) =>
+            Array.from({ length: this.cols }, (_, c) => {
+              // Outer walls
+              if (r === 0 || r === 1 || r === this.rows - 1 || c === 0 || c === this.cols - 1) {
+                return 1;
+              }
+              // Main hallway carpet runner
+              if (r >= 5 && r <= 6 && c >= 2 && c <= this.cols - 3) {
+                return 2;
+              }
+              return 0;
+            })
+          );
+
+          // Reception / check-in desk on the left side
+          this.tiles[8][3] = 3;
+          this.tiles[8][4] = 3;
+
+          // Side alcoves / structural pillars along the corridor
+          this.tiles[2][10] = 1;
+          this.tiles[9][10] = 1;
+          this.tiles[2][17] = 1;
+          this.tiles[9][17] = 1;
+
+          // Hotel room doors along the upper wall
+          this.doors = [
+            { id: "room-11", label: "11", col: 5, row: 1, isRoom13: false, locked: true },
+            { id: "room-12", label: "12", col: 13, row: 1, isRoom13: false, locked: true },
+            { id: "room-13", label: "13", col: 21, row: 1, isRoom13: true, locked: true },
+          ];
+
+          // Flickering wall sconces
+          this.sconces = [
+            { x: 3.5 * this.tileSize, y: 2.05 * this.tileSize, radius: 155, color: CONFIG.PALETTE.sconceLight, flickerSeed: 1.3 },
+            { x: 11.5 * this.tileSize, y: 2.05 * this.tileSize, radius: 140, color: CONFIG.PALETTE.sconceLight, flickerSeed: 4.7 },
+            { x: 18.5 * this.tileSize, y: 2.05 * this.tileSize, radius: 120, color: CONFIG.PALETTE.sconceLight, flickerSeed: 9.2 },
+            // Eerie crimson light seeping from Room 13
+            { x: 21.5 * this.tileSize, y: 2.05 * this.tileSize, radius: 130, color: CONFIG.PALETTE.dangerGlow, flickerSeed: 2.1, isDanger: true },
+          ];
+
+          // Interactable objects (expandable across future phases)
+          this.interactables = [
+            {
+              id: "desk-bell",
+              x: 4 * this.tileSize,
+              y: 8.1 * this.tileSize,
+              radius: 56,
+              prompt: "[E] Inspect reception desk",
+              onInteract: () => {
+                UI.showToast("A faded ledger lies open. The last entry reads: 'DO NOT OPEN ROOM 13.'");
+              },
+            },
+            {
+              id: "door-11",
+              x: 5.5 * this.tileSize,
+              y: 2.2 * this.tileSize,
+              radius: 58,
+              prompt: "[E] Check Room 11",
+              onInteract: () => {
+                UI.showToast("Room 11 is nailed shut from the inside.");
+              },
+            },
+            {
+              id: "door-12",
+              x: 13.5 * this.tileSize,
+              y: 2.2 * this.tileSize,
+              radius: 58,
+              prompt: "[E] Check Room 12",
+              onInteract: () => {
+                UI.showToast("Dead silence. The brass handle is ice cold.");
+              },
+            },
+            {
+              id: "door-13",
+              x: 21.5 * this.tileSize,
+              y: 2.2 * this.tileSize,
+              radius: 66,
+              prompt: "[E] Try Room 13",
+              onInteract: () => {
+                Engine.triggerShake(0.32, 4);
+                AudioSystem.playClick();
+                UI.showToast("Something knocks back three times from the other side.");
+              },
+            },
+          ];
+        },
+
+        isSolid(col, row) {
+          if (col < 0 || row < 0 || col >= this.cols || row >= this.rows) return true;
+          const t = this.tiles[row][col];
+          return t === 1 || t === 3;
+        },
+
+        resolveCircleCollision(entity) {
+          const ts = this.tileSize;
+          const minCol = Math.floor((entity.x - entity.radius) / ts);
+          const maxCol = Math.floor((entity.x + entity.radius) / ts);
+          const minRow = Math.floor((entity.y - entity.radius) / ts);
+          const maxRow = Math.floor((entity.y + entity.radius) / ts);
+
+          for (let r = minRow; r <= maxRow; r++) {
+            for (let c = minCol; c <= maxCol; c++) {
+              if (!this.isSolid(c, r)) continue;
+              const rx = c * ts;
+              const ry = r * ts;
+              const closestX = Math.max(rx, Math.min(entity.x, rx + ts));
+              const closestY = Math.max(ry, Math.min(entity.y, ry + ts));
+              const dx = entity.x - closestX;
+              const dy = entity.y - closestY;
+              const distSq = dx * dx + dy * dy;
+              if (distSq < entity.radius * entity.radius) {
+                const dist = Math.sqrt(distSq) || 0.0001;
+                const overlap = entity.radius - dist;
+                entity.x += (dx / dist) * overlap;
+                entity.y += (dy / dist) * overlap;
+              }
+            }
+          }
+        },
+
+        render(ctx) {
+          const ts = this.tileSize;
+          const p = CONFIG.PALETTE;
+
+          for (let r = 0; r < this.rows; r++) {
+            for (let c = 0; c < this.cols; c++) {
+              const x = c * ts;
+              const y = r * ts;
+              const tile = this.tiles[r][c];
+
+              if (tile === 0 || tile === 2) {
+                // Wood floor planks
+                ctx.fillStyle = (r + c) % 2 === 0 ? p.floorA : p.floorB;
+                ctx.fillRect(x, y, ts, ts);
+                ctx.strokeStyle = "rgba(0,0,0,0.28)";
+                ctx.lineWidth = 1;
+                ctx.strokeRect(x + 0.5, y + 0.5, ts - 1, ts - 1);
+
+                // Subtle plank seam
+                ctx.beginPath();
+                ctx.moveTo(x, y + ts * 0.5);
+                ctx.lineTo(x + ts, y + ts * 0.5);
+                ctx.strokeStyle = "rgba(0,0,0,0.18)";
+                ctx.stroke();
+
+                // Worn crimson hotel carpet
+                if (tile === 2) {
+                  ctx.fillStyle = p.carpet;
+                  ctx.fillRect(x, y + 4, ts, ts - 8);
+                  ctx.fillStyle = p.carpetTrim;
+                  ctx.fillRect(x, y + 6, ts, 2);
+                  ctx.fillRect(x, y + ts - 8, ts, 2);
+                }
+              } else if (tile === 1) {
+                // Wall top & front facade for 2.5D depth
+                ctx.fillStyle = p.wallTop;
+                ctx.fillRect(x, y, ts, ts);
+                if (r + 1 < this.rows && !this.isSolid(c, r + 1)) {
+                  ctx.fillStyle = p.wallFront;
+                  ctx.fillRect(x, y + ts * 0.35, ts, ts * 0.65);
+                  ctx.fillStyle = p.wallTrim;
+                  ctx.fillRect(x, y + ts - 6, ts, 6);
+                }
+              } else if (tile === 3) {
+                // Reception desk
+                ctx.fillStyle = p.floorA;
+                ctx.fillRect(x, y, ts, ts);
+                ctx.fillStyle = p.desk;
+                ctx.fillRect(x + 2, y + 6, ts - 4, ts - 12);
+                ctx.strokeStyle = p.brass;
+                ctx.lineWidth = 1;
+                ctx.strokeRect(x + 3, y + 7, ts - 6, ts - 14);
+              }
+            }
+          }
+
+          // Doors along the north wall
+          for (const door of this.doors) {
+            const dx = door.col * ts + 6;
+            const dy = door.row * ts + 10;
+            const dw = ts - 12;
+            const dh = ts - 10;
+
+            ctx.fillStyle = door.isRoom13 ? p.doorRoom13 : p.doorWood;
+            ctx.fillRect(dx, dy, dw, dh);
+            ctx.strokeStyle = "#120906";
+            ctx.lineWidth = 2;
+            ctx.strokeRect(dx, dy, dw, dh);
+
+            // Door frame highlight
+            if (door.isRoom13) {
+              ctx.fillStyle = "rgba(180, 28, 28, 0.45)";
+              ctx.fillRect(dx, dy + dh - 3, dw, 3);
+            }
+
+            // Brass knob
+            ctx.fillStyle = p.brass;
+            ctx.beginPath();
+            ctx.arc(dx + dw - 8, dy + dh * 0.56, 3, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Room number plaque
+            ctx.fillStyle = door.isRoom13 ? "#a31e1e" : "#8d7442";
+            ctx.font = "bold 11px Courier New, monospace";
+            ctx.textAlign = "center";
+            ctx.fillText(door.label, dx + dw / 2, dy - 2);
+          }
+
+          // Wall sconce fixtures
+          for (const s of this.sconces) {
+            if (s.isDanger) continue;
+            ctx.fillStyle = "#4d3c23";
+            ctx.fillRect(s.x - 4, s.y - 10, 8, 12);
+            ctx.fillStyle = "#f2c682";
+            ctx.beginPath();
+            ctx.arc(s.x, s.y - 4, 3, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        },
+      };
+
+      /* ======================================================================
+         6. ENTITIES (Player + expandable EntityManager)
+      ====================================================================== */
+      const Player = {
+        x: 0,
+        y: 0,
+        radius: CONFIG.PLAYER.RADIUS,
+        angle: 0,
+        stamina: CONFIG.PLAYER.MAX_STAMINA,
+        flashlightOn: true,
+        bobTime: 0,
+        moving: false,
+
+        reset() {
+          this.x = 3.5 * World.tileSize;
+          this.y = 5.6 * World.tileSize;
+          this.angle = 0;
+          this.stamina = CONFIG.PLAYER.MAX_STAMINA;
+          this.flashlightOn = true;
+          this.bobTime = 0;
+          this.moving = false;
+        },
+
+        update(dt, camera) {
+          const move = Input.getMoveVector();
+          const sprinting = Input.isDown("ShiftLeft") || Input.isDown("ShiftRight");
+          const canSprint = sprinting && this.stamina > 1 && (move.x !== 0 || move.y !== 0);
+
+          const speed = canSprint ? CONFIG.PLAYER.SPRINT_SPEED : CONFIG.PLAYER.WALK_SPEED;
+          this.moving = move.x !== 0 || move.y !== 0;
+
+          if (canSprint) {
+            this.stamina = Math.max(0, this.stamina - CONFIG.PLAYER.STAMINA_DRAIN * dt);
+          } else {
+            this.stamina = Math.min(
+              CONFIG.PLAYER.MAX_STAMINA,
+              this.stamina + CONFIG.PLAYER.STAMINA_REGEN * dt
+            );
+          }
+
+          this.x += move.x * speed * dt;
+          this.y += move.y * speed * dt;
+          World.resolveCircleCollision(this);
+
+          if (this.moving) {
+            this.bobTime += dt * (canSprint ? 12 : 7.5);
+          } else {
+            this.bobTime = 0;
+          }
+
+          // Toggle flashlight
+          if (Input.wasPressed("KeyF")) {
+            this.flashlightOn = !this.flashlightOn;
+            AudioSystem.playClick();
+          }
+
+          // Aim flashlight toward mouse cursor or movement direction
+          if (Input.mouseMoved) {
+            const worldMouseX = Input.mouseScreen.x + camera.x;
+            const worldMouseY = Input.mouseScreen.y + camera.y;
+            this.angle = Math.atan2(worldMouseY - this.y, worldMouseX - this.x);
+          } else if (this.moving) {
+            this.angle = Math.atan2(move.y, move.x);
+          }
+        },
+
+        render(ctx) {
+          const bob = this.moving ? Math.sin(this.bobTime) * 1.5 : 0;
+
+          ctx.save();
+          ctx.translate(this.x, this.y + bob);
+
+          // Ground shadow
+          ctx.fillStyle = "rgba(0,0,0,0.45)";
+          ctx.beginPath();
+          ctx.ellipse(0, 6, this.radius * 0.95, this.radius * 0.55, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.rotate(this.angle);
+
+          // Shoulders / coat
+          ctx.fillStyle = "#262b30";
+          ctx.beginPath();
+          ctx.ellipse(-2, 0, 10, 13, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Head
+          ctx.fillStyle = "#b89f86";
+          ctx.beginPath();
+          ctx.arc(1, 0, 7, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Flashlight in hand
+          ctx.fillStyle = "#18181b";
+          ctx.fillRect(6, 5, 9, 4);
+          if (this.flashlightOn) {
+            ctx.fillStyle = CONFIG.PALETTE.flashlight;
+            ctx.fillRect(14, 5.5, 2, 3);
+          }
+
+          ctx.restore();
+        },
+      };
+
+      /* ======================================================================
+         7. AMBIENT PARTICLES (Dust motes in the hallway)
+      ====================================================================== */
+      const Particles = {
+        items: [],
+
+        init(count = 45) {
+          this.items = [];
+          const maxW = World.cols * World.tileSize;
+          const maxH = World.rows * World.tileSize;
+          for (let i = 0; i < count; i++) {
+            this.items.push({
+              x: Math.random() * maxW,
+              y: Math.random() * maxH,
+              vx: (Math.random() - 0.5) * 9,
+              vy: (Math.random() - 0.5) * 6,
+              size: 1 + Math.random() * 1.4,
+              alpha: 0.15 + Math.random() * 0.3,
+            });
+          }
+        },
+
+        update(dt) {
+          const maxW = World.cols * World.tileSize;
+          const maxH = World.rows * World.tileSize;
+          for (const p of this.items) {
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            if (p.x < 0) p.x += maxW;
+            if (p.x > maxW) p.x -= maxW;
+            if (p.y < 0) p.y += maxH;
+            if (p.y > maxH) p.y -= maxH;
+          }
+        },
+
+        render(ctx) {
+          for (const p of this.items) {
+            ctx.fillStyle = `rgba(235, 224, 198, ${p.alpha})`;
+            ctx.fillRect(p.x, p.y, p.size, p.size);
+          }
+        },
+      };
+
+      /* ======================================================================
+         8. ATMOSPHERIC LIGHTING SYSTEM
+         Offscreen darkness mask cut out by flashlight cone & flickering sconces.
+      ====================================================================== */
+      const Lighting = {
+        maskCanvas: document.createElement("canvas"),
+        maskCtx: null,
+
+        init() {
+          this.maskCtx = this.maskCanvas.getContext("2d");
+        },
+
+        resize(width, height) {
+          this.maskCanvas.width = Math.max(1, width);
+          this.maskCanvas.height = Math.max(1, height);
+        },
+
+        render(targetCtx, width, height, camera, time) {
+          const mctx = this.maskCtx;
+          mctx.globalCompositeOperation = "source-over";
+          mctx.clearRect(0, 0, width, height);
+
+          // Base darkness covering the abandoned hotel
+          mctx.fillStyle = `rgba(4, 4, 7, ${CONFIG.LIGHTING.AMBIENT_ALPHA})`;
+          mctx.fillRect(0, 0, width, height);
+
+          // Carve out light sources
+          mctx.globalCompositeOperation = "destination-out";
+
+          // Subtle personal aura so player is never completely blind
+          const px = Player.x - camera.x;
+          const py = Player.y - camera.y;
+          const aura = mctx.createRadialGradient(px, py, 10, px, py, 78);
+          aura.addColorStop(0, "rgba(0,0,0,0.85)");
+          aura.addColorStop(1, "rgba(0,0,0,0)");
+          mctx.fillStyle = aura;
+          mctx.beginPath();
+          mctx.arc(px, py, 78, 0, Math.PI * 2);
+          mctx.fill();
+
+          // Player directional flashlight cone
+          if (Player.flashlightOn) {
+            const flicker = 0.96 + Math.sin(time * 21) * 0.025 + Math.sin(time * 7.3) * 0.015;
+            const range = CONFIG.PLAYER.FLASHLIGHT_RANGE * flicker;
+            const halfAngle = CONFIG.PLAYER.FLASHLIGHT_HALF_ANGLE;
+
+            const grad = mctx.createRadialGradient(px, py, 12, px, py, range);
+            grad.addColorStop(0, "rgba(0,0,0,0.98)");
+            grad.addColorStop(0.55, "rgba(0,0,0,0.72)");
+            grad.addColorStop(1, "rgba(0,0,0,0)");
+
+            mctx.fillStyle = grad;
+            mctx.beginPath();
+            mctx.moveTo(px, py);
+            mctx.arc(px, py, range, Player.angle - halfAngle, Player.angle + halfAngle);
+            mctx.closePath();
+            mctx.fill();
+          }
+
+          // Hallway wall sconces + Room 13 red leak
+          for (const s of World.sconces) {
+            const sx = s.x - camera.x;
+            const sy = s.y - camera.y;
+            const wave =
+              0.88 +
+              Math.sin(time * CONFIG.LIGHTING.FLICKER_SPEED + s.flickerSeed) * 0.08 +
+              Math.sin(time * 19.3 + s.flickerSeed * 2) * 0.04;
+            const r = s.radius * wave;
+
+            const grad = mctx.createRadialGradient(sx, sy, 6, sx, sy, r);
+            grad.addColorStop(0, "rgba(0,0,0,0.92)");
+            grad.addColorStop(1, "rgba(0,0,0,0)");
+            mctx.fillStyle = grad;
+            mctx.beginPath();
+            mctx.arc(sx, sy, r, 0, Math.PI * 2);
+            mctx.fill();
+          }
+
+          // Composite darkness mask onto main canvas
+          targetCtx.drawImage(this.maskCanvas, 0, 0);
+
+          // Additive warm/crimson color tint for sconces
+          targetCtx.save();
+          targetCtx.globalCompositeOperation = "lighter";
+          for (const s of World.sconces) {
+            const sx = s.x - camera.x;
+            const sy = s.y - camera.y;
+            const alpha = s.isDanger ? 0.16 : 0.09;
+            const grad = targetCtx.createRadialGradient(sx, sy, 4, sx, sy, s.radius * 0.85);
+            grad.addColorStop(0, s.isDanger ? `rgba(180, 28, 28, ${alpha})` : `rgba(240, 185, 115, ${alpha})`);
+            grad.addColorStop(1, "rgba(0, 0, 0, 0)");
+            targetCtx.fillStyle = grad;
+            targetCtx.beginPath();
+            targetCtx.arc(sx, sy, s.radius * 0.85, 0, Math.PI * 2);
+            targetCtx.fill();
+          }
+          targetCtx.restore();
+        },
+      };
+
+      /* ======================================================================
+         9. HUD RENDERER (Minimalist in-canvas HUD)
+      ====================================================================== */
+      const HUD = {
+        render(ctx, width, height, nearestInteractable) {
+          // Top-left location label
+          ctx.save();
+          ctx.fillStyle = "rgba(217, 212, 199, 0.72)";
+          ctx.font = "12px Courier New, monospace";
+          ctx.textAlign = "left";
+          ctx.fillText("FLOOR 4  //  HALLWAY", 20, 28);
+
+          // Flashlight status
+          ctx.fillStyle = Player.flashlightOn ? "rgba(240, 215, 155, 0.85)" : "rgba(122, 116, 104, 0.7)";
+          ctx.fillText(`LIGHT [F]: ${Player.flashlightOn ? "ON" : "OFF"}`, 20, 48);
+
+          // Stamina bar (only prominent while draining/recovering)
+          const ratio = Player.stamina / CONFIG.PLAYER.MAX_STAMINA;
+          if (ratio < 0.999) {
+            const barW = 140;
+            const barH = 4;
+            ctx.fillStyle = "rgba(255,255,255,0.12)";
+            ctx.fillRect(20, height - 28, barW, barH);
+            ctx.fillStyle = ratio < 0.25 ? "#a31e1e" : "#c7b999";
+            ctx.fillRect(20, height - 28, barW * ratio, barH);
+          }
+
+          // Contextual interact prompt
+          if (nearestInteractable) {
+            ctx.font = "13px Courier New, monospace";
+            ctx.textAlign = "center";
+            ctx.fillStyle = "rgba(235, 224, 198, 0.92)";
+            ctx.fillText(nearestInteractable.prompt, width / 2, height - 36);
+          }
+
+          ctx.restore();
+        },
+      };
+
+      /* ======================================================================
+         10. GAME ENGINE (Loop, Camera, State, Phase Extension Registry)
+      ====================================================================== */
+      const Engine = {
+        canvas: document.getElementById("game-canvas"),
+        ctx: null,
+        width: 0,
+        height: 0,
+        dpr: 1,
+        state: STATES.TITLE,
+        lastTime: 0,
+        elapsed: 0,
+        rafId: null,
+        camera: { x: 0, y: 0 },
+        shake: { time: 0, intensity: 0 },
+        phases: [],
+
+        // Hook for cleanly registering phases 1..20
+        registerPhase(name, initFn) {
+          this.phases.push({ name, initFn });
+        },
+
+        init() {
+          this.ctx = this.canvas.getContext("2d");
+          Input.init(this.canvas);
+          World.init();
+          Particles.init(50);
+          Lighting.init();
+          Player.reset();
+
+          this.handleResize();
+          window.addEventListener("resize", () => this.handleResize());
+
+          // Bind UI buttons
+          document.getElementById("btn-start").addEventListener("click", () => {
+            AudioSystem.unlock();
+            AudioSystem.playClick();
+            this.setState(STATES.PLAYING);
+            UI.showToast("Find a way inside Room 13.");
+          });
+          document.getElementById("btn-resume").addEventListener("click", () => {
+            AudioSystem.playClick();
+            this.setState(STATES.PLAYING);
+          });
+          document.getElementById("btn-restart").addEventListener("click", () => {
+            AudioSystem.playClick();
+            this.restart();
+          });
+          document.getElementById("btn-retry").addEventListener("click", () => {
+            AudioSystem.playClick();
+            this.restart();
+          });
+
+          // Run any registered expansion phases
+          for (const phase of this.phases) {
+            phase.initFn(this);
+          }
+
+          this.centerCameraImmediate();
+          this.lastTime = performance.now();
+          this.rafId = requestAnimationFrame((now) => this.loop(now));
+        },
+
+        handleResize() {
+          this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+          this.width = window.innerWidth;
+          this.height = window.innerHeight;
+          this.canvas.width = Math.floor(this.width * this.dpr);
+          this.canvas.height = Math.floor(this.height * this.dpr);
+          this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+          Lighting.resize(this.width, this.height);
+        },
+
+        setState(nextState) {
+          this.state = nextState;
+          UI.showOverlay(nextState);
+        },
+
+        restart() {
+          Player.reset();
+          Particles.init(50);
+          this.centerCameraImmediate();
+          this.setState(STATES.PLAYING);
+        },
+
+        triggerGameOver(reason = "The hallway claimed another guest.") {
+          UI.gameoverReason.textContent = reason;
+          this.setState(STATES.GAMEOVER);
+        },
+
+        triggerShake(duration, intensity) {
+          this.shake.time = Math.max(this.shake.time, duration);
+          this.shake.intensity = Math.max(this.shake.intensity, intensity);
+        },
+
+        centerCameraImmediate() {
+          this.camera.x = Player.x - this.width / 2;
+          this.camera.y = Player.y - this.height / 2;
+        },
+
+        getNearestInteractable() {
+          let best = null;
+          let bestDist = Infinity;
+          for (const item of World.interactables) {
+            const d = Math.hypot(Player.x - item.x, Player.y - item.y);
+            if (d <= item.radius && d < bestDist) {
+              bestDist = d;
+              best = item;
+            }
+          }
+          return best;
+        },
+
+        update(dt) {
+          this.elapsed += dt;
+
+          // Global pause toggle
+          if (this.state === STATES.PLAYING && (Input.wasPressed("Escape") || Input.wasPressed("KeyP"))) {
+            this.setState(STATES.PAUSED);
+            return;
+          }
+          if (this.state === STATES.PAUSED && (Input.wasPressed("Escape") || Input.wasPressed("KeyP"))) {
+            this.setState(STATES.PLAYING);
+            return;
+          }
+
+          if (this.state === STATES.TITLE && Input.wasPressed("Enter")) {
+            AudioSystem.unlock();
+            this.setState(STATES.PLAYING);
+            return;
+          }
+
+          if (this.state !== STATES.PLAYING) {
+            Particles.update(dt * 0.4);
+            return;
+          }
+
+          Player.update(dt, this.camera);
+          Particles.update(dt);
+
+          // Handle interaction key
+          const nearest = this.getNearestInteractable();
+          if (nearest && Input.wasPressed("KeyE")) {
+            nearest.onInteract();
+          }
+
+          // Smooth camera follow
+          const targetX = Player.x - this.width / 2;
+          const targetY = Player.y - this.height / 2;
+          const lerp = 1 - Math.exp(-8 * dt);
+          this.camera.x += (targetX - this.camera.x) * lerp;
+          this.camera.y += (targetY - this.camera.y) * lerp;
+
+          // Screen shake decay
+          if (this.shake.time > 0) {
+            this.shake.time = Math.max(0, this.shake.time - dt);
+            if (this.shake.time === 0) this.shake.intensity = 0;
+          }
+        },
+
+        render() {
+          const ctx = this.ctx;
+          ctx.fillStyle = CONFIG.PALETTE.void;
+          ctx.fillRect(0, 0, this.width, this.height);
+
+          // Apply camera shake offset
+          let sx = 0;
+          let sy = 0;
+          if (this.shake.time > 0) {
+            sx = (Math.random() - 0.5) * 2 * this.shake.intensity;
+            sy = (Math.random() - 0.5) * 2 * this.shake.intensity;
+          }
+
+          ctx.save();
+          ctx.translate(-Math.round(this.camera.x + sx), -Math.round(this.camera.y + sy));
+          World.render(ctx);
+          Player.render(ctx);
+          Particles.render(ctx);
+          ctx.restore();
+
+          // Atmospheric lighting & darkness pass
+          Lighting.render(ctx, this.width, this.height, this.camera, this.elapsed);
+
+          // Minimal HUD while playing
+          if (this.state === STATES.PLAYING) {
+            HUD.render(ctx, this.width, this.height, this.getNearestInteractable());
+          }
+        },
+
+        loop(now) {
+          const dt = Math.min((now - this.lastTime) / 1000, CONFIG.MAX_DT);
+          this.lastTime = now;
+
+          this.update(dt);
+          this.render();
+          Input.endFrame();
+
+          this.rafId = requestAnimationFrame((next) => this.loop(next));
+        },
+      };
+
+      /* ======================================================================
+         BOOT
+      ====================================================================== */
+      Engine.init();
+    })();
+  </script>
+</body>
+</html>
