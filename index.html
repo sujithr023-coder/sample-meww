@@ -655,6 +655,11 @@
           this.tiles[8][3] = 3;
           this.tiles[8][4] = 3;
 
+          // Additional hotel corridor furniture (solid obstacles)
+          this.tiles[3][8] = 3;   // Side table
+          this.tiles[8][13] = 3;  // Fallen armchair / luggage bench
+          this.tiles[3][19] = 3;  // Hallway console table
+
           // Side alcoves / structural pillars along the corridor
           this.tiles[2][10] = 1;
           this.tiles[9][10] = 1;
@@ -732,6 +737,13 @@
 
         resolveCircleCollision(entity) {
           const ts = this.tileSize;
+          const worldW = this.cols * ts;
+          const worldH = this.rows * ts;
+
+          // Hard outer world boundary clamp
+          entity.x = Math.max(entity.radius, Math.min(worldW - entity.radius, entity.x));
+          entity.y = Math.max(entity.radius, Math.min(worldH - entity.radius, entity.y));
+
           const minCol = Math.floor((entity.x - entity.radius) / ts);
           const maxCol = Math.floor((entity.x + entity.radius) / ts);
           const minRow = Math.floor((entity.y - entity.radius) / ts);
@@ -864,30 +876,46 @@
       const Player = {
         x: 0,
         y: 0,
+        vx: 0,
+        vy: 0,
         radius: CONFIG.PLAYER.RADIUS,
         angle: 0,
         stamina: CONFIG.PLAYER.MAX_STAMINA,
         flashlightOn: true,
-        bobTime: 0,
+        animState: "idle", // "idle" | "walk" | "sprint"
+        animTime: 0,
         moving: false,
 
         reset() {
           this.x = 3.5 * World.tileSize;
           this.y = 5.6 * World.tileSize;
+          this.vx = 0;
+          this.vy = 0;
           this.angle = 0;
           this.stamina = CONFIG.PLAYER.MAX_STAMINA;
           this.flashlightOn = true;
-          this.bobTime = 0;
+          this.animState = "idle";
+          this.animTime = 0;
           this.moving = false;
         },
 
         update(dt, camera) {
           const move = Input.getMoveVector();
+          const hasInput = move.x !== 0 || move.y !== 0;
           const sprinting = Input.isDown("ShiftLeft") || Input.isDown("ShiftRight");
-          const canSprint = sprinting && this.stamina > 1 && (move.x !== 0 || move.y !== 0);
+          const canSprint = sprinting && this.stamina > 1 && hasInput;
 
-          const speed = canSprint ? CONFIG.PLAYER.SPRINT_SPEED : CONFIG.PLAYER.WALK_SPEED;
-          this.moving = move.x !== 0 || move.y !== 0;
+          const targetSpeed = canSprint ? CONFIG.PLAYER.SPRINT_SPEED : CONFIG.PLAYER.WALK_SPEED;
+          const targetVx = move.x * targetSpeed;
+          const targetVy = move.y * targetSpeed;
+
+          // Smooth acceleration & deceleration
+          const smoothing = 1 - Math.exp(-(hasInput ? 14 : 18) * dt);
+          this.vx += (targetVx - this.vx) * smoothing;
+          this.vy += (targetVy - this.vy) * smoothing;
+
+          const speed = Math.hypot(this.vx, this.vy);
+          this.moving = speed > 8;
 
           if (canSprint) {
             this.stamina = Math.max(0, this.stamina - CONFIG.PLAYER.STAMINA_DRAIN * dt);
@@ -898,14 +926,22 @@
             );
           }
 
-          this.x += move.x * speed * dt;
-          this.y += move.y * speed * dt;
+          // Axis-separated movement for crisp wall sliding
+          this.x += this.vx * dt;
+          World.resolveCircleCollision(this);
+          this.y += this.vy * dt;
           World.resolveCircleCollision(this);
 
-          if (this.moving) {
-            this.bobTime += dt * (canSprint ? 12 : 7.5);
+          // Animation state machine
+          if (!this.moving) {
+            this.animState = "idle";
+            this.animTime += dt * 2.4;
+          } else if (canSprint) {
+            this.animState = "sprint";
+            this.animTime += dt * 13;
           } else {
-            this.bobTime = 0;
+            this.animState = "walk";
+            this.animTime += dt * 8;
           }
 
           // Toggle flashlight
@@ -920,42 +956,80 @@
             const worldMouseY = Input.mouseScreen.y + camera.y;
             this.angle = Math.atan2(worldMouseY - this.y, worldMouseX - this.x);
           } else if (this.moving) {
-            this.angle = Math.atan2(move.y, move.x);
+            this.angle = Math.atan2(this.vy, this.vx);
           }
         },
 
         render(ctx) {
-          const bob = this.moving ? Math.sin(this.bobTime) * 1.5 : 0;
+          const isIdle = this.animState === "idle";
+          const bob = isIdle
+            ? Math.sin(this.animTime) * 0.6
+            : Math.abs(Math.sin(this.animTime)) * -2.2;
+          const stride = isIdle ? 0 : Math.sin(this.animTime) * (this.animState === "sprint" ? 5.5 : 3.5);
+          const sway = isIdle ? 0 : Math.cos(this.animTime) * 0.08;
 
           ctx.save();
           ctx.translate(this.x, this.y + bob);
 
           // Ground shadow
-          ctx.fillStyle = "rgba(0,0,0,0.45)";
+          ctx.fillStyle = "rgba(0,0,0,0.48)";
           ctx.beginPath();
-          ctx.ellipse(0, 6, this.radius * 0.95, this.radius * 0.55, 0, 0, Math.PI * 2);
+          ctx.ellipse(0, 7 - bob * 0.5, this.radius * 0.98, this.radius * 0.56, 0, 0, Math.PI * 2);
           ctx.fill();
 
-          ctx.rotate(this.angle);
+          ctx.rotate(this.angle + sway);
 
-          // Shoulders / coat
-          ctx.fillStyle = "#262b30";
+          // Animated feet (under coat)
+          ctx.fillStyle = "#161414";
           ctx.beginPath();
-          ctx.ellipse(-2, 0, 10, 13, 0, 0, Math.PI * 2);
+          ctx.ellipse(stride, -6, 4.5, 2.8, 0, 0, Math.PI * 2);
+          ctx.ellipse(-stride, 6, 4.5, 2.8, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Coat / shoulders
+          ctx.fillStyle = "#2b3036";
+          ctx.beginPath();
+          ctx.ellipse(-2, 0, 10.5, 13, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = "#141619";
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+
+          // Collar / scarf detail
+          ctx.fillStyle = "#5c2626";
+          ctx.beginPath();
+          ctx.arc(0, 0, 8.2, -1.2, 1.2);
           ctx.fill();
 
           // Head
-          ctx.fillStyle = "#b89f86";
+          ctx.fillStyle = "#c2a88e";
           ctx.beginPath();
-          ctx.arc(1, 0, 7, 0, Math.PI * 2);
+          ctx.arc(1.5, 0, 6.8, 0, Math.PI * 2);
           ctx.fill();
 
-          // Flashlight in hand
+          // Hair
+          ctx.fillStyle = "#1f1916";
+          ctx.beginPath();
+          ctx.arc(-0.8, 0, 6.6, Math.PI * 0.55, Math.PI * 1.45);
+          ctx.fill();
+
+          // Left arm swing
+          ctx.fillStyle = "#2b3036";
+          ctx.beginPath();
+          ctx.ellipse(3 - stride * 0.45, -10.5, 5, 3, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Right arm holding flashlight
+          ctx.fillStyle = "#2b3036";
+          ctx.beginPath();
+          ctx.ellipse(4.5, 9.5, 5.5, 3.2, 0.2, 0, Math.PI * 2);
+          ctx.fill();
+
           ctx.fillStyle = "#18181b";
-          ctx.fillRect(6, 5, 9, 4);
+          ctx.fillRect(7, 6.5, 9, 4);
           if (this.flashlightOn) {
             ctx.fillStyle = CONFIG.PALETTE.flashlight;
-            ctx.fillRect(14, 5.5, 2, 3);
+            ctx.fillRect(15, 7, 2, 3);
           }
 
           ctx.restore();
